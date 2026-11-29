@@ -1,7 +1,7 @@
 +++
 title = "Kinodynamic planning isn't so hard"
 date = 2026-11-09
-description = ""
+description = "Nonlinear differential constraints aren't real and they can't hurt you."
 template = "post.html"
 authors = ["Clayton Ramsey"]
 draft = true
@@ -9,13 +9,22 @@ draft = true
 
 Nonlinear differential constraints aren't real and they can't hurt you.
 
+At least I don't let them hurt me any more.
+Recently, our lab published a new project headed by Dr. Thai Duong, with whom I had the pleasure of collaborating.
+The goal of the project was simple: can we plan for dynamical systems in millisecond-scale times?
+
+If you prefer to read the paper, you can check it out on the [arXiv](TODO) or read the documentation in the project's [OMPL port](TODO).
+Otherwise, let's dive right in.
+
+**TODO fix links in intro**
+
 ## Motion planning like it's 1999
 
 Among the most fundamental problems in robotics is _motion planning_: given a start state $q_s$ and an end state $q_g$, how does the robot get there without hitting anything?
 There are a lot of ways of doing this, but one of the big family of motion planning algorithms is _sampling-based planning_.
 
 Every geometric motion planning algorithm looks pretty much the same once you stare at it hard enough.
-They always do roughly the same three steps, in a loop.
+They always do roughly the same four steps, in a loop.
 
 1. Sample some random configurations.
    Treat each one of those as a node.
@@ -65,8 +74,10 @@ $$bold(dot(x)) = f(bold(x)(t), bold(u)(t))$$
 
 This system is flat if there is some other _output state_ $bold(y(t))$, with the following properties:
 
-1. $bold(y(t))$ can computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^r )$ for some derivative order $r$.
-2. $bold(x(t))$ and $bold(u(t))$ can be computed by some functions $phi(bold(y), bold(y)' ... bold(y)^((r - 1)))$ and $psi(bold(y), bold(y)' ... bold(y)^(r))$ for some derivative order $r$.
+1. $bold(y(t))$ can computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^((r)) )$ for some derivative order $r$.
+
+2. $bold(x(t))$ and $bold(u(t))$ can be computed by some functions $phi(bold(y), bold(y)' ... bold(y)^((r - 1)))$ and $psi(bold(y), bold(y)' ... bold(y)^((r)))$ for some derivative order $r$.
+
 3. $bold(y)$ is _differentially independent_; that is, there are no differential constraints on $bold(y)$.
 
 In our car example, $bold(x)$ was the original car state $(x, y, theta)$, $bold(y)$ was the car's position $(x, y)$, and $phi(bold(x), bold(x)')$ was $(x, y, "atan2"(y'(t), x'(t)))$.
@@ -140,28 +151,144 @@ Given a polynomial $q$, start by constructing a [special matrix](https://en.wiki
 Then throw $C$ into your favorite linear algebra library's eigenvalue solver.
 This has the advantage of being easy to program and numerically stable, but it's also not super fast.
 
-To account for this, I wrote my own root solver.
+Though I initially tried the eigenvalue method, I found it was way too slow, so I wrote my own root solver.
+Suppose you have some function $"CountRoots"(q, t_0, t_1)$ that tells you how many of $q$'s roots lie in the interval $[t_0, t_1)$.
+Then you can keep splitting your interval through binary search until the interval is small enough that you can use Newton's method to find the root consistently, using the pseudocode below.
 
-- Bisection solvers
-- Descartes' rule
+```py
+def find_roots(q, t0, t1):
+    n = count_roots(q, t0, t1)
+    if n == 0:
+        return {}
 
-### Direction matters
+    t = (t0 + t1) / 2
 
-- Flat states are directional, so you have to make directional motion plans.
+    if n == 1:
+        return newton(q, t) # Seed Newton's method at t
+
+    return find_roots(q, t0, t) | find_roots(q, t, t1)
+```
+
+It's not obvious how to implement $"CountRoots"$ either, but luckily we have some existing math for that.
+Famously, [Descartes' rule of signs](https://en.wikipedia.org/wiki/Descartes's_rule_of_signs) gives us a way to read out an upper bound on the number of positive roots of a polynomial on the interval $[0, oo)$.
+With a reparametrization to $t = s div (1 + s)$, we can then use this to count roots on the interval $[0, 1)$, then shift and scale as needed.
+
+For performance, there is one more trick, though it's a little too complex to explain in detail here.
+By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Bernstein_polynomial), we can get a much tighter bound on the number of positive roots in an interval, making the whole search about ten times faster than a naive implementation.
+If you want to read 20 pages of math about it, I recommend taking a look at a [research paper explaining why the Bernstein basis works](https://inria.hal.science/inria-00071434/file/RR-5149.pdf).
+It only requires high school algebra and was a joy to implement.
+
+### Motions at a glance
+
+That was a lot of math, so let's summarize.
+Suppose we're planning for a system of order $r$, and we've been given two jets $cal(y)_0$ and $cal(y)_1$.
+Now only need to do a few steps to find a good motion between them.
+
+1. Solve for $T^star$, the duration of the motion, by solving a degree-$2r$ polynomial.
+2. Set up the constraints below:
+
+   $$
+      bold(p)(0) &= bold(y)_0 &#h(0.5cm) bold(p)(T^star) &= bold(y)_1 \
+      bold(p)'(0) &= bold(y)'_0 &#h(0.5cm) bold(p)'(T^star) &= bold(y)'_1 \
+      ⋮ & #h(1cm) &⋮ \
+      bold(p)^((r-1))(0) &= bold(y)^((r-1))_0 &#h(0.5cm) bold(p)^((r-1))(T^star) &= bold(y)^((r-1))_1
+   $$
+
+3. Plug $bold(p)(t) = bold(c)_0 + bold(c)_1 t + ... + bold(c)_((2r - 1)) t^(2r-1)$ into the constraints.
+4. Solve for $bold(c)_0, bold(c)_1, ... bold(c)_((2r - 1))$.
+
+Once you have the list of coefficients $bold(c)$, you can then read out the value of $bold(p)(t)$ at any time $t$, so you have a parametric solution for a motion between $cal(y)_0$ and $cal(y)_1$.
+
+## Indiscretion in direction
+
+Once you can connect two states with a motion, you are now ready to shove kinodynamic planing problems into a geometric motion planner.
+Generic planning libraries, such as [OMPL](https://ompl.kavrakilab.org), support any state space with the ability to connect two configurations, so everything should be good to go.
+To use any geometric motion planner, you can just convert your start and goal states $bold(x)_s$ and $bold(x)_g$ into their flat outputs $bold(y)_s$ and $bold(y)_g$, tell the planner to use the polynomials above to connect two configurations, and let it rip!
+
+So you let the planner run until one of two things happen.
+If you're only a little bit unlucky, your planner runs forever, stuck in an infinite loop of its own creation.
+If you're even less lucky, the planner will happily succeed and then return a path that drives the robot straight into the wall.
+_What happened?_
+
+<figure class="night-invert">
+
+![The graph created by RRT-Connect](rrtc.svg)
+
+<figcaption>
+
+Via [Kuffner and LaValle](https://kuffner.org/james/papers/kuffner_icra2000.pdf), a graph created by RRT-Connect.
+Note the ramrod-straight motions between nodes.
+
+</figcaption>
+
+</figure>
+
+The problem is that nearly every geometric motion planner is built on top of a flawed assumption: namely, that motions between nodes are always straight lines.
+When we start putting weird motions into geometric planning algorithms, we tend to surface weird and bizarre bugs.
+
+The infinite loop typically comes from code that attempts to expand a tree or graph toward a new node.
+The expansion process mistakenly assumes that motions from $cal(y)_0$ to $cal(y)_1$ are monotonic; that is, as you move forward in time along the motion, you always get closer to $cal(y)_1$.
+
+```py
+def expand_toward(tree, target):
+    L = 0.1
+    while True:
+        n = tree.nearest(target)
+        if n == target:
+            break
+        motion = find_motion(n, target)
+        # clip motion to be no longer than L long
+        motion = motion.truncate(L)
+        # on next iteration,
+        # expect motion.end to become n
+        tree.insert(motion.end)
+```
+
+Buggy code like the one above assumes that moving along the motion will always bring you closer to its target.
+When that isn't true, we instead busy-loop forever, adding duplicate nodes to the tree forever.
+
+<figure>
+
+TODO add a picture
+
+<figcaption>
+
+A motion from $cal(y)_0$ to $cal(y)_1$ is distinct from the motion from $cal(y)_1$ to $cal(y)_0$.
+
+</figcaption>
+
+</figure>
+
+The other common mistake of geometric planning algorithms is assuming _symmetry_.
+In Euclidean space, the motion from from $cal(y)_0$ to $cal(y)_1$ traverses the same space as from $cal(y)_1$ to $cal(y)_0$.
+
+```py
+def grow_graph(graph, target):
+    n = graph.nearest(target)
+    graph.insert(target)
+
+    motion = find_motion(n, target)
+    if valid(motion):
+        # bidirectional edge
+        graph.add_edge(n, target)
+        graph.add_edge(target, n)
+```
+
+To save time, planners will then only check one of those motions, and not the other, as in the code above.
+This leads to incorrect motions being added to the planner's set of valid edges, which then leads to incorrect plans.
+
+While I was preparing the [open source release](https://github.com/ompl/ompl/pull/1472) of differentially flat planning, I bounced into these two issues a lot, until I eventually audited every single geometric planner for these bugs and fixed them.
+Luckily, OMPL already exposes a function called `isSymmetric`, so all I had to do was make it so that some planners didn't incorrectly declare themselves as supporting non-symmetric state spaces.
 
 ## Let's get parallel
 
-- Evaluating flat edges in parallel for VAMP
+Finding a polynomial solution for motions also comes with another thing for free: once we have found the coefficients $bold(c)$, evaluating the motion $bold(p)(t)$ at some time $t$ both cheap and branchless.
+Due to branchless evaluation, it's trivial to integrate a [single-instruction, multiple-data (SIMD) edge validator](/blog/captree) into your planner.
+Once you've been given a motion, you evaluate $bold(p)(t)$ at evenly-spaced times at a tight resolution.
+Assemble those times into blocks of 8 time-points, then use a tight loop to evaluate $bold(p)(t)$ in parallel with a SIMD block of times.
+Finally, use the output of $bold(p)(t)$ to construct a block of robot configurations, and pass that to your favorite SIMD validator.
+That means that the entire edge evaluation process is block-parallel, granting a free constant-factor speedup.
 
 ## Thinking fast
 
 - Benchmark results for planning speed on flat OMPL
-
-$$
-$$
-
-$$
-$$
-
-$$
-$$
