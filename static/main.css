@@ -145,12 +145,24 @@ pre code {
 }
 
 a {
-  color: #3f51b5;
+  color: inherit;
 }
 
-/* exclude underlines for big lists of links */
-.index a {
-  text-decoration: none;
+.index {
+  list-style-type: none;
+  line-height: 2;
+  padding-left: 0;
+  margin-left: 0;
+  a {
+    text-decoration: none;
+    /*font-weight: bold;*/
+    font-style: italic;
+  }
+
+  li {
+    text-indent: -1.5em;
+    margin-left: 1.5em;
+  }
 }
 
 a:hover {
@@ -329,14 +341,6 @@ main > figure:last-child > figcaption::after {
      colours, so they are unaffected. */
   .typst-doc {
     filter: invert(100%) hue-rotate(180deg);
-  }
-
-  main a:link {
-    color: lightskyblue;
-  }
-
-  main a:visited {
-    color: skyblue;
   }
 
   .night-invert {
