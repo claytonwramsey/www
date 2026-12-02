@@ -349,6 +349,11 @@ main > figure:last-child > figcaption::after {
     }
   }
 
+  video.night-invert {
+    filter: invert(1) hue-rotate(180deg);
+    mix-blend-mode: screen;
+  }
+
   th {
     border-bottom-color: #eee;
   }
@@ -363,6 +368,23 @@ main > figure:last-child > figcaption::after {
   }
 }
 
+/* Animations */
+.anim-screen,
+.anim-print {
+  width: 100%;
+  height: auto;
+}
+.anim-print {
+  display: none;
+}
+@media print {
+  .anim-screen {
+    display: none;
+  }
+  .anim-print {
+    display: block;
+  }
+}
 @page {
   margin: 1in;
 

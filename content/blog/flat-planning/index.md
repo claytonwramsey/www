@@ -51,11 +51,12 @@ As any controls textbook would tell you, cars are hard to plan for because they 
 If you give me a car's position and heading $(x_1, y_1, theta_1)$, then ask me for a motion to some new $(x_2, y_2, theta_2)$, we can't just drag the car on the ground to get to its desired position.
 Instead, the car will have to follow some [spaghetti path](https://en.wikipedia.org/wiki/Dubins_path) to get to its goal.
 
-<figure>
+<figure class="night-invert">
 
 ![A car follows an arbitrary smooth path in the plane.](explain_following.svg)
 
-  <figcaption>A car can follow whatever squiggle you want.</figcaption>
+<figcaption>A car can follow whatever squiggle you want.</figcaption>
+
 </figure>
 
 But let's squint a little harder at the problem.
@@ -112,7 +113,7 @@ $$bold(p)(t) = bold(c)_0 + bold(c)_1 t + ... + bold(c)_((2r - 1)) t^(2r-1) $$
 
 Once we've picked a value for $T$, computing the coefficient vectors $bold(c)_k$ becomes just an algebra problem: plug your coefficients into the constraints above, then solve for the values of $bold(c)_k$.
 
-<figure>
+<figure class="night-invert">
 
 ![Example steerings between two car planning states and their associated costs.](explain_steering.svg)
 
@@ -150,7 +151,7 @@ For higher values of $r$, such when planning for a drone, we are not so lucky.
 
 The most typical trick uses some linear algebra.
 Since this is a blog post, I'll skate over the details, but here's a quick overview.
-Given a polynomial $q$, start by constructing a [special matrix](https://en.wikipedia.org/wiki/Companion_matrix) $C(q)$, such that $C$'s eigenvalues are exactly the roots of the polynomial.
+Given a polynomial $q$, start by constructing a [special matrix](https://en.wikipedia.org/wiki/Companion_matrix) $C(q)$, called the _companion matrix_, such that $C$'s eigenvalues are exactly the roots of the polynomial.
 Then throw $C$ into your favorite linear algebra library's eigenvalue solver.
 This has the advantage of being easy to program and numerically stable, but it's also not super fast.
 
@@ -215,13 +216,11 @@ _What happened?_
 
 <figure class="night-invert">
 
-![The graph created by RRT-Connect](rrtc.svg)
+![Geometric versus differentially flat planning graphs.](explain_edges.svg)
 
 <figcaption>
-
-Via [Kuffner and LaValle](https://kuffner.org/james/papers/kuffner_icra2000.pdf), a graph created by RRT-Connect.
-Note the ramrod-straight motions between nodes.
-
+  Graphs created by a Euclidean geometric planner and a differentially flat planner.
+  Note the ramrod-straight edges in the geometric planner's edges.
 </figcaption>
 
 </figure>
@@ -250,7 +249,7 @@ def expand_toward(tree, target):
 Buggy code like the one above assumes that moving along the motion will always bring you closer to its target.
 When that isn't true, we instead busy-loop forever, adding duplicate nodes to the tree forever.
 
-<figure>
+<figure class="night-invert">
 
 ![Kinodynamically valid paths are distinct when reversed.](explain_reverse.svg)
 
@@ -264,6 +263,7 @@ A motion from $cal(y)_0$ to $cal(y)_1$ is distinct from the motion from $cal(y)_
 
 The other common mistake of geometric planning algorithms is assuming _symmetry_.
 In Euclidean space, the motion from from $cal(y)_0$ to $cal(y)_1$ traverses the same space as from $cal(y)_1$ to $cal(y)_0$.
+When dynamics constraints apply, however, this is not the case: as seen in the picture above, knowing the edge from $cal(y)_0$ to $cal(y)_1$ is collision-free tells us nothing about its reverse.
 
 ```py
 def grow_graph(graph, target):
@@ -277,7 +277,7 @@ def grow_graph(graph, target):
         graph.add_edge(target, n)
 ```
 
-To save time, planners will then only check one of those motions, and not the other, as in the code above.
+To save time, planners assuming validity only check one direction of motion, and not the other, as in the code above.
 This leads to incorrect motions being added to the planner's set of valid edges, which then leads to incorrect plans.
 
 While I was preparing the [open source release](https://github.com/ompl/ompl/pull/1472) of differentially flat planning, I bounced into these two issues a lot, until I eventually audited every single geometric planner for these bugs and fixed them.
@@ -285,13 +285,79 @@ Luckily, OMPL already exposes a function called `isSymmetric`, so all I had to d
 
 ## Let's get parallel
 
-Finding a polynomial solution for motions also comes with another thing for free: once we have found the coefficients $bold(c)$, evaluating the motion $bold(p)(t)$ at some time $t$ both cheap and branchless.
-Due to branchless evaluation, it's trivial to integrate a [single-instruction, multiple-data (SIMD) edge validator](/blog/captree) into your planner.
+Finding a polynomial solution for motions also comes with another thing for free: once we have found the coefficients $bold(c)$, evaluating the motion $bold(p)(t)$ at some time $t$ is both cheap and branchless.
+That branchless makes it trivial to integrate a [single-instruction, multiple-data (SIMD) edge validator](/blog/captree) into your planner.
 Once you've been given a motion, you evaluate $bold(p)(t)$ at evenly-spaced times at a tight resolution.
 Assemble those times into blocks of 8 time-points, then use a tight loop to evaluate $bold(p)(t)$ in parallel with a SIMD block of times.
 Finally, use the output of $bold(p)(t)$ to construct a block of robot configurations, and pass that to your favorite SIMD validator.
 That means that the entire edge evaluation process is block-parallel, granting a free constant-factor speedup.
 
+<figure class="night-invert">
+
+![Distributions of motion validation time, sequential versus SIMD.](bench_panda_validators.svg)
+
+<figcaption>
+  Distributions of edge checking time when planning for a 7-DoF Panda robot.
+  Sequential collision-checking time is shown in gray while parallel time is shown in blue.
+  Means are marked with black ticks.
+</figcaption>
+
+</figure>
+
+In our benchmarks, the SIMD parallel version gets near-perfect scaling, with a 7.1x speedup over sequential with 8 units of parallelism.
+This is pretty surprising: for most SIMD algorithms, the best you can hope for is typically around 4x.
+Most of those savings come from collision-free motions, since motions in collision typically have an early-return path as soon as the collision checker can prove any part of the robot is in collision.
+
 ## Thinking fast
 
-- Benchmark results for planning speed on flat OMPL
+If you look at the scroll bar on the website, you might find that we're most of the way through this blog post.
+That means it's time to do some serious benchmarking.
+
+After I ported all the flat planning code into [OMPL](https://ompl.kavrakilab.org), I decided to take the flat planner for a spin and see how well it compared against typical kinodynamic planning algorithms, such as RRT, SST, and every other combination of 3 letters not already taken by a federal agency.
+
+### A mazing result
+
+The first problem I tried was pretty simple: put a car in a maze and see if it can drive to the end.
+Here, the car is the same second order system that we've discussed for the entire article: the car can accelerate forward and change its turning angle, but it can't translate sideways.
+
+<figure>
+  <video class="anim-screen night-invert" src="maze_planning_race.mp4" width="800" height="490"
+         autoplay muted loop playsinline controls></video>
+  <img class="anim-print" src="maze_planning_race_still.png" width="800" height="490"
+       alt="Flat motion planning solves a maze problem way faster than kinodynamic RRT">
+
+  <figcaption>A race between differentially flat RRT-connect and kinodynamic RRT.</figcaption>
+</figure>
+
+From initial planning results, I was quite surprised at the differentially flat planner's performance.
+The flat planner made these problems look like a joke, with millisecond-scale planning times.
+The main advantage here is that the differentially flat planner can take advantage of geometric planning algorithms, such as RRT-Connect, which are known to be way faster than not-quite-blindly rolling out random trajectories, as is typical for most of kinodynamic planning.
+
+<figure>
+  <video class="anim-screen night-invert" src="maze_shortcut.mp4" width="480" height="530"
+         autoplay muted loop playsinline controls></video>
+  <img class="anim-print" src="maze_shortcut_still.svg" width="480" height="530"
+       alt="The flat maze path after shortcutting, which takes 43 s to run instead of 68 s">
+</figure>
+
+However, the flat planner tends to produce garbage paths.
+As it turns out, connecting random states often generates bizarre, suboptimal paths.
+To fix this, we can take advantage of another trick available only to geometric planners, called _path shortcutting_.
+All you have to do is greedily jump across waypoints in your trajectory, then accepting any invalid motions.
+This gives a free improvement to path quality for any planner, and in the above example, makes the resulting trajectory 58% shorter.
+
+## Panda world
+
+<figure>
+  <img class="anim-screen" src="panda_demo.webp" width="800" height="864"
+       alt="A Panda robot swings through a maze of spheres">
+  <img class="anim-print" src="panda_demo_still.png" width="800" height="864" alt="">
+</figure>
+
+## Droning on and on
+
+<figure>
+  <img class="anim-screen" src="quad_flight_order4.webp" width="800" height="576"
+       alt="A quadrotor flies through some pillars and a window">
+  <img class="anim-print" src="quad_flight_order4_still.png" width="800" height="576" alt="">
+</figure>
