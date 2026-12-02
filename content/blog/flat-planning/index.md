@@ -52,7 +52,9 @@ If you give me a car's position and heading $(x_1, y_1, theta_1)$, then ask me f
 Instead, the car will have to follow some [spaghetti path](https://en.wikipedia.org/wiki/Dubins_path) to get to its goal.
 
 <figure>
-TODO add an image
+
+![A car follows an arbitrary smooth path in the plane.](explain_following.svg)
+
   <figcaption>A car can follow whatever squiggle you want.</figcaption>
 </figure>
 
@@ -112,11 +114,12 @@ Once we've picked a value for $T$, computing the coefficient vectors $bold(c)_k$
 
 <figure>
 
-TODO add an image
+![Example steerings between two car planning states and their associated costs.](explain_steering.svg)
 
 <figcaption>
 
-Small $T$ grants faster motions with bigger accelerations.
+Small $T$ grants faster motions with bigger control efforts.
+By minimizing the sum of control effort and time, we get easy-to-execute paths with a reasonable duration.
 
 </figcaption>
 </figure>
@@ -174,7 +177,7 @@ Famously, [Descartes' rule of signs](https://en.wikipedia.org/wiki/Descartes's_r
 With a reparametrization to $t = s div (1 + s)$, we can then use this to count roots on the interval $[0, 1)$, then shift and scale as needed.
 
 For performance, there is one more trick, though it's a little too complex to explain in detail here.
-By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Bernstein_polynomial), we can get a much tighter bound on the number of positive roots in an interval, making the whole search about ten times faster than a naive implementation.
+By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Bernstein_polynomial), we can get a much tighter bound on the number of positive roots in an interval, making the root search about ten times faster than a naive binary search.
 If you want to read 20 pages of math about it, I recommend taking a look at a [research paper explaining why the Bernstein basis works](https://inria.hal.science/inria-00071434/file/RR-5149.pdf).
 It only requires high school algebra and was a joy to implement.
 
@@ -249,7 +252,7 @@ When that isn't true, we instead busy-loop forever, adding duplicate nodes to th
 
 <figure>
 
-TODO add a picture
+![Kinodynamically valid paths are distinct when reversed.](explain_reverse.svg)
 
 <figcaption>
 
