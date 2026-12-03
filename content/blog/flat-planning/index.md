@@ -4,7 +4,6 @@ date = 2026-12-03
 description = "Nonlinear differential constraints aren't real and they can't hurt you."
 template = "post.html"
 authors = ["Clayton Ramsey"]
-draft = true
 +++
 
 Nonlinear differential constraints aren't real and they can't hurt you.
