@@ -277,6 +277,7 @@ h3 {
   body,
   p,
   li,
+  aside,
   blockquote {
     text-align: left;
   }
@@ -298,6 +299,29 @@ blockquote {
     text-align: left;
     margin-left: 20px;
     font-size: 12px;
+  }
+}
+
+/* Asides are indented like a blockquote by default */
+aside {
+  --aside-color: #6b6b6b;
+  color: var(--aside-color);
+  padding: 0.7em 1em;
+  margin: 0.5em 0;
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+/* On wide screens, hang asides in the right margin without taking up any
+   column space. */
+@media screen and (min-width: 1100px) {
+  aside {
+    float: right;
+    clear: right;
+    width: 200px;
+    margin: 0 -230px 0.5em 0;
+    padding: 0;
+    text-align: left;
   }
 }
 
@@ -356,6 +380,10 @@ main > figure:last-child > figcaption::after {
 
   th {
     border-bottom-color: #eee;
+  }
+
+  aside {
+    --aside-color: #a0a0a0;
   }
 
   table {

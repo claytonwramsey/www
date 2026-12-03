@@ -96,7 +96,7 @@ In other words, for any flat system, we can bypass differential constraints by p
 
 <aside>
 
-Note that in the car example, we have a singularity for the car at rest.
+Note that in the car example, the map $phi$ has a singularity when the car is at rest.
 If the trajectory's velocity is zero, then we can't infer $theta$.
 This is a common problem for flat planning, and often you have to do some ugly hacks to make planning to rest states possible.
 
@@ -150,6 +150,13 @@ $$T^star = op("arg min", limits: #true)_T integral_0^T |bold(y)^((r))(t)|^2 d t 
 Here, the parameter $rho$ decides how important low acceleration is versus fast motions: bigger $rho$ gets you fast motions, but a really high control effort $bold(y)^((r))(t)$.
 You may notice the squared term inside the integral -- this is highly motivated: if you are good at optimization, you can find that the above system can be solved for $T^star$ just by solving a polynomial system.
 To be exact, for a derivative order $r$, $T^star$ is the minimum of a polynomial of order $2r + 1$; in other words, it's a solution to a polynomial $q$ of order $2r$.
+
+<aside>
+
+You might be inclined to take the optimization objective from the equation above and instead optimize over every function $bold(p)(t)$, and not just $T^star$.
+Surprisingly enough, this yields the exact same order $2r - 1$ trajectory as from solving the boundary conditions at time $T^star$.
+
+</aside>
 
 ### They don't teach this in Algebra II
 
