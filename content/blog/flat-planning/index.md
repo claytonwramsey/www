@@ -94,6 +94,14 @@ By giving up on controlling $theta$, $bold(y)$ became differentially independent
 
 In other words, for any flat system, we can bypass differential constraints by planning in the flat output space $bold(y)$, where we don't have to satisfy any nasty differential constraints, and then just transform our solutions back into $bold(x)$ when we are done planning.
 
+<aside>
+
+Note that in the car example, we have a singularity for the car at rest.
+If the trajectory's velocity is zero, then we can't infer $theta$.
+This is a common problem for flat planning, and often you have to do some ugly hacks to make planning to rest states possible.
+
+</aside>
+
 ## It's all polynomials
 
 By throwing away differential constraints, we are now solving an easier problem.
@@ -117,7 +125,7 @@ Applying no cleverness whatsoever, we just reach for the first candidate for $p$
 
 $$bold(p)(t) = bold(c)_0 + bold(c)_1 t + ... + bold(c)_((2r - 1)) t^(2r-1) $$
 
-Once we've picked a value for $T$, computing the coefficient vectors $bold(c)_k$ becomes just an algebra problem: plug your coefficients into the constraints above, then solve for the values of $bold(c)_k$.
+If you have a good value for $T$, computing the coefficient vectors $bold(c)_k$ becomes just an algebra problem: plug your coefficients into the constraints above, then solve for the values of $bold(c)_k$.
 
 <figure class="night-invert">
 
@@ -357,18 +365,18 @@ The flat planner made these problems look like a joke, with millisecond-scale pl
 The main advantage here is that the differentially flat planner can take advantage of geometric planning algorithms, such as RRT-Connect, which are known to be way faster than not-quite-blindly rolling out random trajectories, as is typical for most of kinodynamic planning.
 
 <figure>
-  <video class="anim-screen night-invert" src="maze_shortcut.mp4" width="480" height="530"
+  <video class="anim-screen night-invert" src="maze_shortcut.mp4" width="480" height="564"
          autoplay muted loop playsinline controls></video>
-  <img class="anim-print" src="maze_shortcut_still.svg" width="480" height="530"
-       alt="The flat maze path after shortcutting, which takes 43 s to run instead of 68 s">
+  <img class="anim-print" src="maze_shortcut_still.svg" width="480" height="555"
+       alt="The flat maze path after shortcutting, which takes 20 s to run instead of 68 s">
   <figcaption>Applying path shortcutting to a flat plan.</figcaption>
 </figure>
 
 However, the flat planner tends to produce garbage paths.
 As it turns out, connecting random states often generates bizarre, suboptimal paths.
-To fix this, we can take advantage of another trick available only to geometric planners, called _path shortcutting_.
-All you have to do is greedily jump across waypoints in your trajectory, then accept any valid motions.
-This gives a free improvement to path quality for any planner, and in the above example, makes the resulting trajectory 58% shorter.
+To fix this, we can take advantage of another trick available only to geometric planners, called _path simplification_.
+Given an existing geometric path, you can take shortcuts, subsample the path, and wiggle nodes around, giving you a cheap and easy way to turn bad plans into great ones.
+Here, the path simplification process yields a 71% reduction in plan length.
 
 ### Panda world
 
