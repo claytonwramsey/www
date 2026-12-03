@@ -184,7 +184,8 @@ Famously, [Descartes' rule of signs](https://en.wikipedia.org/wiki/Descartes's_r
 With a reparametrization to $t = s div (1 + s)$, we can then use this to count roots on the interval $[0, 1)$, then shift and scale as needed.
 
 For performance, there is one more trick, though it's a little too complex to explain in detail here.
-By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Bernstein_polynomial), we can get a much tighter bound on the number of positive roots in an interval, making the root search about ten times faster than a naive binary search.
+By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Bernstein_polynomial), we can get a tight bound on the number of positive roots in an interval.
+Performance-wise, this is often a wash compared to just using the rule of signs, but it leads to slightly cleaner code and also makes you feel really smart for understanding it.
 If you want to read 20 pages of math about it, I recommend taking a look at a [research paper explaining why the Bernstein basis works](https://inria.hal.science/inria-00071434/file/RR-5149.pdf).
 It only requires high school algebra and was a joy to implement.
 
@@ -420,7 +421,7 @@ For fairness, each planner used whichever tuned sampler was fastest for its own 
 
 After benchmarking a whole load of planners on a bunch of different random seeds, I got the distribution of solution times seen in the figure above.
 On the easiest maze problem, planning times with RRT-Connect using differential flatness are comfortably sub-millisecond, beating out the kinodynamic planners by about 150x.
-In the Panda, despite my extremely-relaxed goal region, only KPIECE managed to solve the problem, and with a median planning time of 27 seconds compared to flat RRT-Connect's cool 6 milliseconds.
+In the Panda, despite my extremely-relaxed goal region, only KPIECE managed to solve more than a handful of trials, and with a median planning time of 27 seconds compared to flat RRT-Connect's cool 6 milliseconds.
 When planning for the quadrotor system, only one kinodynamic planner managed to solve the problems at all, with planning times still about 250 times slower than with differentially flat planning.
 
 ## Goal configuration
