@@ -27,7 +27,7 @@ Otherwise, let's dive right in.
 </figure>
 
 Among the most fundamental problems in robotics is _motion planning_: given a start state $q_s$ and an end state $q_g$, how does the robot get there without hitting anything?
-There are a lot of ways of doing this, but one of the big family of motion planning algorithms is _sampling-based planning_.
+There are a lot of ways of doing this, but one big family of motion planning algorithms is _sampling-based planning_.
 
 Every geometric motion planning algorithm looks pretty much the same once you stare at it hard enough.
 They always do roughly the same four steps, in a loop.
@@ -83,13 +83,13 @@ $$bold(dot(x)) = f(bold(x)(t), bold(u)(t))$$
 
 This system is flat if there is some other _output state_ $bold(y(t))$, with the following properties:
 
-1. $bold(y(t))$ can computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^((r)) )$ for some derivative order $r$.
+1. $bold(y(t))$ can be computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^((r)) )$ for some derivative order $r$.
 
 2. $bold(x(t))$ and $bold(u(t))$ can be computed by some functions $phi(bold(y), bold(y)' ... bold(y)^((r - 1)))$ and $psi(bold(y), bold(y)' ... bold(y)^((r)))$ for some derivative order $r$.
 
 3. $bold(y)$ is _differentially independent_; that is, there are no differential constraints on $bold(y)$.
 
-In our car example, $bold(x)$ was the original car state $(x, y, theta)$, $bold(y)$ was the car's position $(x, y)$, and $phi(bold(x), bold(x)')$ was $(x, y, "atan2"(y'(t), x'(t)))$.
+In our car example, $bold(x)$ was the original car state $(x, y, theta)$, $bold(y)$ was the car's position $(x, y)$, and $phi(bold(y), bold(y)')$ was $(x, y, "atan2"(y'(t), x'(t)))$.
 By giving up on controlling $theta$, $bold(y)$ became differentially independent, so we could draw a path in $bold(y)$, then calculate $theta$ just from the values of $bold(y)$ and $bold(y)'$.
 
 In other words, for any flat system, we can bypass differential constraints by planning in the flat output space $bold(y)$, where we don't have to satisfy any nasty differential constraints, and then just transform our solutions back into $bold(x)$ when we are done planning.
@@ -97,9 +97,9 @@ In other words, for any flat system, we can bypass differential constraints by p
 ## It's all polynomials
 
 By throwing away differential constraints, we are now solving an easier problem.
-Instead of figuring out how to find motions for an arbitrary system, we only need motions for exactly one kind of system, known as an Euler integrator.
+Instead of figuring out how to find motions for an arbitrary system, we only need motions for exactly one kind of system, known as a chained integrator.
 
-In an Euler integrator, the state vector is $bold(y)$ and its first $r - 1$ derivatives, denoted $cal(y) = (bold(y), bold(y)' ... bold(y)^(r - 1))$.
+In a chained integrator, the state vector is $bold(y)$ and its first $r - 1$ derivatives, denoted $cal(y) = (bold(y), bold(y)' ... bold(y)^((r - 1)))$.
 To connect two states $cal(y)_0$ and $cal(y)_1$, we need to find some function $bold(p)(t)$, satisfying all the start and endpoint constraints, for some arrival time $T$.
 
 $$
@@ -140,19 +140,19 @@ To do so, we can pick the $T$ that minimizes some cost function of both control 
 $$T^star = op("arg min", limits: #true)_T integral_0^T |bold(y)^((r))(t)|^2 d t + rho T$$
 
 Here, the parameter $rho$ decides how important low acceleration is versus fast motions: bigger $rho$ gets you fast motions, but a really high control effort $bold(y)^((r))(t)$.
-You may notice the squared term inside the integral -- this is highly motivated: if you are good at optimiziation, you can find that the above system can be solved for $T^star$ just by solving a polynomial system.
-To be exact, for a derivative order $r$, $T^star$ is the minimum of a polynomial of order $2r + 1$; in other words, it's solution to a polynomial $q$ of order $2r$.
+You may notice the squared term inside the integral -- this is highly motivated: if you are good at optimization, you can find that the above system can be solved for $T^star$ just by solving a polynomial system.
+To be exact, for a derivative order $r$, $T^star$ is the minimum of a polynomial of order $2r + 1$; in other words, it's a solution to a polynomial $q$ of order $2r$.
 
 ### They don't teach this in Algebra II
 
 Finding $T^star$ sounded easy in the last paragraph, but when you get down to the details, it's actually pretty hard, especially if you want to go fast.
-From the above definition, we are given some polynomial with order $2r - 1$ and asked to find its minimum.
+From the above definition, we are given some polynomial with order $2r + 1$ and asked to find its minimum.
 Taking a derivative, we need to find the zeros of a polynomial $q(t)$ with degree $2r$ where the polynomial crosses from positive to negative.
 
 You may remember from your elementary school abstract algebra classes that polynomials of degree 4 or lower all have closed-form solutions.
 This is great for simple, order-2 systems where we can control the robot's acceleration, since the closed form solution is quick to compute and numerically quite accurate.
 
-For higher values of $r$, such when planning for a drone, we are not so lucky.
+For higher values of $r$, such as when planning for a drone, we are not so lucky.
 6th and 8th degree polynomials have no closed form solution, so to find $T^star$, you'll have to start by browsing the Wikipedia page for [root finding algorithms](https://en.wikipedia.org/wiki/Real-root_isolation).
 
 The most typical trick uses some linear algebra.
@@ -174,7 +174,7 @@ def find_roots(q, t0, t1):
     t = (t0 + t1) / 2
 
     if n == 1:
-        return newton(q, t) # Seed Newton's method at t
+        return {newton(q, t)} # Seed Newton's method at t
 
     return find_roots(q, t0, t) | find_roots(q, t, t1)
 ```
@@ -190,7 +190,7 @@ It only requires high school algebra and was a joy to implement.
 
 <figure class="night-invert">
 
-![](steering_cost_by_order.svg)
+![Steering time by system order, comparing via companion matrices and Bernstein subdivision.](steering_cost_by_order.svg)
 
 <figcaption>
 
@@ -208,7 +208,7 @@ Since other steps, such as the linear algebra for finding the coefficient vector
 
 That was a lot of math, so let's summarize.
 Suppose we're planning for a system of order $r$, and we've been given two jets $cal(y)_0$ and $cal(y)_1$.
-Now only need to do a few steps to find a good motion between them.
+We now only need to do a few steps to find a good motion between them.
 
 1. Solve for $T^star$, the duration of the motion, by solving a degree-$2r$ polynomial.
 2. Set up the constraints below:
@@ -227,11 +227,11 @@ Once you have the list of coefficients $bold(c)$, you can then read out the valu
 
 ## Indiscretion in direction
 
-Once you can connect two states with a motion, you are now ready to shove kinodynamic planing problems into a geometric motion planner.
+Once you can connect two states with a motion, you are now ready to shove kinodynamic planning problems into a geometric motion planner.
 Generic planning libraries, such as [OMPL](https://ompl.kavrakilab.org), support any state space with the ability to connect two configurations, so everything should be good to go.
 To use any geometric motion planner, you can just convert your start and goal states $bold(x)_s$ and $bold(x)_g$ into their flat outputs $bold(y)_s$ and $bold(y)_g$, tell the planner to use the polynomials above to connect two configurations, and let it rip!
 
-So you let the planner run until one of two things happen.
+So you let the planner run until one of two things happens.
 If you're only a little bit unlucky, your planner runs forever, stuck in an infinite loop of its own creation.
 If you're even less lucky, the planner will happily succeed and then return a path that drives the robot straight into the wall.
 _What happened?_
@@ -242,7 +242,7 @@ _What happened?_
 
 <figcaption>
   Graphs created by a Euclidean geometric planner and a differentially flat planner.
-  Note the ramrod-straight edges in the geometric planner's edges.
+  Note the ramrod-straight edges in the geometric planner's graph.
 </figcaption>
 
 </figure>
@@ -269,7 +269,7 @@ def expand_toward(tree, target):
 ```
 
 Buggy code like the one above assumes that moving along the motion will always bring you closer to its target.
-When that isn't true, we instead busy-loop forever, adding duplicate nodes to the tree forever.
+When that isn't true, we instead busy-loop, adding duplicate nodes to the tree forever.
 
 <figure class="night-invert">
 
@@ -284,7 +284,7 @@ A motion from $cal(y)_0$ to $cal(y)_1$ is distinct from the motion from $cal(y)_
 </figure>
 
 The other common mistake of geometric planning algorithms is assuming _symmetry_.
-In Euclidean space, the motion from from $cal(y)_0$ to $cal(y)_1$ traverses the same space as from $cal(y)_1$ to $cal(y)_0$.
+In Euclidean space, the motion from $cal(y)_0$ to $cal(y)_1$ traverses the same space as from $cal(y)_1$ to $cal(y)_0$.
 When dynamics constraints apply, however, this is not the case: as seen in the picture above, knowing the edge from $cal(y)_0$ to $cal(y)_1$ is collision-free tells us nothing about its reverse.
 
 ```py
@@ -299,7 +299,7 @@ def grow_graph(graph, target):
         graph.add_edge(target, n)
 ```
 
-To save time, planners assuming validity only check one direction of motion, and not the other, as in the code above.
+To save time, planners assuming symmetry only check one direction of motion, and not the other, as in the code above.
 This leads to incorrect motions being added to the planner's set of valid edges, which then leads to incorrect plans.
 
 While I was preparing the [open source release](https://github.com/ompl/ompl/pull/1472) of differentially flat planning, I bounced into these two issues a lot, until I eventually audited every single geometric planner for these bugs and fixed them.
@@ -308,7 +308,7 @@ Luckily, OMPL already exposes a function called `isSymmetric`, so all I had to d
 ## Let's get parallel
 
 Finding a polynomial solution for motions also comes with another thing for free: once we have found the coefficients $bold(c)$, evaluating the motion $bold(p)(t)$ at some time $t$ is both cheap and branchless.
-That branchless makes it trivial to integrate a [single-instruction, multiple-data (SIMD) edge validator](/blog/captree) into your planner.
+That branchlessness makes it trivial to integrate a [single-instruction, multiple-data (SIMD) edge validator](/blog/captree) into your planner.
 Once you've been given a motion, you evaluate $bold(p)(t)$ at evenly-spaced times at a tight resolution.
 Assemble those times into blocks of 8 time-points, then use a tight loop to evaluate $bold(p)(t)$ in parallel with a SIMD block of times.
 Finally, use the output of $bold(p)(t)$ to construct a block of robot configurations, and pass that to your favorite SIMD validator.
@@ -326,9 +326,8 @@ That means that the entire edge evaluation process is block-parallel, granting a
 
 </figure>
 
-In our benchmarks, the SIMD parallelism gives a superlinear speedup on non-colliding queries by a factor of about 9x.
-This is pretty surprising: for most SIMD algorithms on 8 lanes, the best you can hope for is typically around 4x.
-I'm not actually sure how to explain this, but my best guess is that the SIMD parallel edge checker has a slightly different set of probed samples along the edge.
+In our benchmarks, the SIMD parallelism speeds up collision-free queries by a factor of about 7x, close to the ideal 8x on 8 lanes.
+Across all queries, edge checking gets about 4x faster.
 We get basically no speedup on the colliding queries, since once you've proven that one part of the robot at a single configuration is in collision, you can throw away the whole edge.
 
 ## Thinking fast
@@ -346,10 +345,10 @@ Here, the car is the same second order system that we've discussed for the entir
 <figure>
   <video class="anim-screen night-invert" src="maze_planning_race.mp4" width="800" height="490"
          autoplay muted loop playsinline controls></video>
-  <img class="anim-print" src="maze_planning_race_still.png" width="800" height="490"
+  <img class="anim-print" src="maze_planning_race_still.png" width="800" height="428"
        alt="Flat motion planning solves a maze problem way faster than kinodynamic RRT">
 
-  <figcaption>A race between differentially flat RRT-connect and kinodynamic RRT.</figcaption>
+  <figcaption>A race between differentially flat RRT-Connect and kinodynamic RRT.</figcaption>
 </figure>
 
 From initial planning results, I was quite surprised at the differentially flat planner's performance.
@@ -367,13 +366,13 @@ The main advantage here is that the differentially flat planner can take advanta
 However, the flat planner tends to produce garbage paths.
 As it turns out, connecting random states often generates bizarre, suboptimal paths.
 To fix this, we can take advantage of another trick available only to geometric planners, called _path shortcutting_.
-All you have to do is greedily jump across waypoints in your trajectory, then accepting any valid motions.
+All you have to do is greedily jump across waypoints in your trajectory, then accept any valid motions.
 This gives a free improvement to path quality for any planner, and in the above example, makes the resulting trajectory 58% shorter.
 
 ### Panda world
 
 <figure>
-  <video class="anim-screen night-invert" src="panda_demo.mp4" width="480" height="530"
+  <video class="anim-screen night-invert" src="panda_demo.mp4" width="480" height="519"
          autoplay muted loop playsinline controls></video>
   <img class="anim-print" src="panda_demo_still.png" width="800" height="864" alt="">
   <figcaption>An order-2 Panda tries to navigate a cage made of spheres.</figcaption>
@@ -383,14 +382,14 @@ Next, I tried planning for a manipulator.
 The Panda robot pictured above has 7 degrees of freedom, up from the 2 degrees in the car problem.
 Since planning algorithms scale exponentially in the robot's degrees of freedom, this means that the planning problem is orders of magnitude harder.
 
-I went with a pretty simple problem setup: we trap the robot in a cage of spherese, and command it to find a path from one end of the cage to another.
+I went with a pretty simple problem setup: we trap the robot in a cage of spheres, and command it to find a path from one end of the cage to another.
 There are other, better benchmarks out in the wild, but for a blog post, this is more than enough.
 Modern geometric planners do a pretty good job on this problem, and can solve it in a few milliseconds, but older planning implementations and kinodynamic planners will still struggle to solve it.
 
 ### Droning on and on
 
 <figure>
-  <video class="anim-screen night-invert" src="quad_flight_order4.mp4" width="480" height="530"
+  <video class="anim-screen night-invert" src="quad_flight_order4.mp4" width="480" height="346"
          autoplay muted loop playsinline controls></video>
   <img class="anim-print" src="quad_flight_order4_still.png" width="800" height="576" alt="">
   <figcaption>The quadrotor flies through a crowded scene.</figcaption>
@@ -399,7 +398,7 @@ Modern geometric planners do a pretty good job on this problem, and can solve it
 My last benchmark problem was by far the hardest.
 Here, we plan for a drone system, flying it through a crowded room and a narrow window.
 The hard part here is the derivative order: if the planner can control only the individual rotor thrusts of the quadrotor, it's a system of order $r=4$ with 4 dimensions.
-In other words, the flat planning space is 16-dimensional, and finding a motion between two configurations requires solving an 8-th order polynomial.
+In other words, the flat planning space is 16-dimensional, and finding a motion between two configurations requires solving a degree-8 polynomial.
 
 In fact, even for the flat motion planner, this problem was a struggle.
 I had to do a fair amount of parameter tuning to get anything to solve it at all in a 5 second timeout.
@@ -417,13 +416,13 @@ For fairness, I used the limited sampler for all my planners, not just the diffe
 </figure>
 
 After benchmarking a whole load of planners on a bunch of different random seeds, I got the distribution of solution times seen in the figure above.
-On the easiest maze problem, planning times with RRT-connect using differential flatness are comfortably sub-millisecond, beating out the kinodynamic planners by about 100x.
+On the easiest maze problem, planning times with RRT-Connect using differential flatness are comfortably sub-millisecond, beating out the kinodynamic planners by about 150x.
 
-When planning for the quadrotor system, only one kinodynamic planner managed to solve the problems at all, with planning times still a hundred times slower than with differentially flat planning.
+When planning for the quadrotor system, only one kinodynamic planner managed to solve the problems at all, with planning times still about 250 times slower than with differentially flat planning.
 
 ## Goal configuration
 
-To summarize, differential flatness is an unusually power math trick for controlling dynamical systems.
+To summarize, differential flatness is an unusually powerful math trick for controlling dynamical systems.
 Using flatness, you can convert an intractable planning problem governed by (nearly) arbitrary differential equations into a manageable system with closed-form motions.
 Using those motions, you can use your favorite classical planning algorithm, albeit with a few modifications, to solve just about any planning problem in record time.
 
