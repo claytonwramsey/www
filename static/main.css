@@ -224,13 +224,18 @@ figcaption {
 }
 
 math[display="block"] {
-  /* `block math`, not plain `block`. */
+  /* Plain `block` first as a fallback: engines without `block math` (iOS
+     Safari) drop the second declaration. */
+  display: block;
   display: block math;
-  /* Shrink to the equation's width so `auto` margins can center it, but
-     let a wide one scroll rather than push the page sideways. */
-  width: fit-content;
+  /* Fill the column and center inside it. `width: fit-content` with auto
+     margins mispositions the equation in WebKit, so avoid it. */
+  width: 100%;
   max-width: 100%;
-  margin: 1em auto;
+  margin: 1em 0;
+  text-align: center;
+  text-indent: 0;
+  /* Let a wide equation scroll rather than push the page sideways. */
   overflow-x: auto;
   overflow-y: hidden;
 }
