@@ -82,9 +82,9 @@ $$bold(dot(x)) = f(bold(x)(t), bold(u)(t))$$
 
 This system is flat if there is some other _output state_ $bold(y(t))$, with the following properties:
 
-1. $bold(y(t))$ can be computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^((r)) )$ for some derivative order $r$.
+1. $bold(y)(t)$ can be computed by some function $xi(bold(x), bold(u), bold(u)' ... bold(u)^((r)) )$ for some derivative order $r$.
 
-2. $bold(x(t))$ and $bold(u(t))$ can be computed by some functions $phi(bold(y), bold(y)' ... bold(y)^((r - 1)))$ and $psi(bold(y), bold(y)' ... bold(y)^((r)))$ for some derivative order $r$.
+2. $bold(x)(t)$ and $bold(u)(t)$ can be computed by some functions $phi(bold(y), bold(y)' ... bold(y)^((r - 1)))$ and $psi(bold(y), bold(y)' ... bold(y)^((r)))$ for some derivative order $r$.
 
 3. $bold(y)$ is _differentially independent_; that is, there are no differential constraints on $bold(y)$.
 
