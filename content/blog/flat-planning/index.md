@@ -1,6 +1,6 @@
 +++
-title = "Kinodynamic planning isn't so hard"
-date = 2026-11-09
+title = "Kinodynamic planning shouldn't scare you"
+date = 2026-12-03
 description = "Nonlinear differential constraints aren't real and they can't hurt you."
 template = "post.html"
 authors = ["Clayton Ramsey"]
@@ -10,15 +10,21 @@ draft = true
 Nonlinear differential constraints aren't real and they can't hurt you.
 
 At least I don't let them hurt me any more.
-Recently, our lab published a new project headed by Dr. Thai Duong, with whom I had the pleasure of collaborating.
+Recently, our lab published a new project headed by [Dr. Thai Duong](https://thaipduong.github.io/), with whom I had the pleasure of collaborating.
 The goal of the project was simple: can we plan for dynamical systems in millisecond-scale times?
 
-If you prefer to read the paper, you can check it out on the [arXiv](TODO) or read the documentation in the project's [OMPL port](TODO).
+If you prefer to read the paper, you can check it out on the [arXiv](<[TODO](https://arxiv.org/abs/2603.16059)>) or read the documentation in the project's [OMPL port](https://github.com/ompl/ompl/pull/1472).
 Otherwise, let's dive right in.
 
-**TODO fix links in intro**
-
 ## Motion planning like it's 1999
+
+<figure class="night-invert">
+
+![Graphic of motion planning steps.](explain_steps.svg)
+
+<figcaption>The basic steps in any sampling-based motion planning algorithm.</figcaption>
+
+</figure>
 
 Among the most fundamental problems in robotics is _motion planning_: given a start state $q_s$ and an end state $q_g$, how does the robot get there without hitting anything?
 There are a lot of ways of doing this, but one of the big family of motion planning algorithms is _sampling-based planning_.
@@ -182,6 +188,22 @@ By representing $q$ as a [Bernstein polynomial](https://en.wikipedia.org/wiki/Be
 If you want to read 20 pages of math about it, I recommend taking a look at a [research paper explaining why the Bernstein basis works](https://inria.hal.science/inria-00071434/file/RR-5149.pdf).
 It only requires high school algebra and was a joy to implement.
 
+<figure class="night-invert">
+
+![](steering_cost_by_order.svg)
+
+<figcaption>
+
+Benchmarked time on motion construction between random states for a given system order $r$.
+At orders $r=3$ and above, we must use a numeric solver to find polynomial roots, which dominates steering time.
+
+</figcaption>
+
+</figure>
+
+When benchmarking, I found that polynomial solving dominated the overall runtime of finding motions between two states.
+Since other steps, such as the linear algebra for finding the coefficient vectors $bold(c)$, take up some time too, we don't get to see the complete 10x speedup from the fast polynomial solver, but it's pretty close.
+
 ### Motions at a glance
 
 That was a lot of math, so let's summarize.
@@ -304,9 +326,10 @@ That means that the entire edge evaluation process is block-parallel, granting a
 
 </figure>
 
-In our benchmarks, the SIMD parallel version gets near-perfect scaling, with a 7.1x speedup over sequential with 8 units of parallelism.
-This is pretty surprising: for most SIMD algorithms, the best you can hope for is typically around 4x.
-Most of those savings come from collision-free motions, since motions in collision typically have an early-return path as soon as the collision checker can prove any part of the robot is in collision.
+In our benchmarks, the SIMD parallelism gives a superlinear speedup on non-colliding queries by a factor of about 9x.
+This is pretty surprising: for most SIMD algorithms on 8 lanes, the best you can hope for is typically around 4x.
+I'm not actually sure how to explain this, but my best guess is that the SIMD parallel edge checker has a slightly different set of probed samples along the edge.
+We get basically no speedup on the colliding queries, since once you've proven that one part of the robot at a single configuration is in collision, you can throw away the whole edge.
 
 ## Thinking fast
 
@@ -338,26 +361,73 @@ The main advantage here is that the differentially flat planner can take advanta
          autoplay muted loop playsinline controls></video>
   <img class="anim-print" src="maze_shortcut_still.svg" width="480" height="530"
        alt="The flat maze path after shortcutting, which takes 43 s to run instead of 68 s">
+  <figcaption>Applying path shortcutting to a flat plan.</figcaption>
 </figure>
 
 However, the flat planner tends to produce garbage paths.
 As it turns out, connecting random states often generates bizarre, suboptimal paths.
 To fix this, we can take advantage of another trick available only to geometric planners, called _path shortcutting_.
-All you have to do is greedily jump across waypoints in your trajectory, then accepting any invalid motions.
+All you have to do is greedily jump across waypoints in your trajectory, then accepting any valid motions.
 This gives a free improvement to path quality for any planner, and in the above example, makes the resulting trajectory 58% shorter.
 
-## Panda world
+### Panda world
 
 <figure>
-  <img class="anim-screen" src="panda_demo.webp" width="800" height="864"
-       alt="A Panda robot swings through a maze of spheres">
+  <video class="anim-screen night-invert" src="panda_demo.mp4" width="480" height="530"
+         autoplay muted loop playsinline controls></video>
   <img class="anim-print" src="panda_demo_still.png" width="800" height="864" alt="">
+  <figcaption>An order-2 Panda tries to navigate a cage made of spheres.</figcaption>
 </figure>
 
-## Droning on and on
+Next, I tried planning for a manipulator.
+The Panda robot pictured above has 7 degrees of freedom, up from the 2 degrees in the car problem.
+Since planning algorithms scale exponentially in the robot's degrees of freedom, this means that the planning problem is orders of magnitude harder.
+
+I went with a pretty simple problem setup: we trap the robot in a cage of spherese, and command it to find a path from one end of the cage to another.
+There are other, better benchmarks out in the wild, but for a blog post, this is more than enough.
+Modern geometric planners do a pretty good job on this problem, and can solve it in a few milliseconds, but older planning implementations and kinodynamic planners will still struggle to solve it.
+
+### Droning on and on
 
 <figure>
-  <img class="anim-screen" src="quad_flight_order4.webp" width="800" height="576"
-       alt="A quadrotor flies through some pillars and a window">
+  <video class="anim-screen night-invert" src="quad_flight_order4.mp4" width="480" height="530"
+         autoplay muted loop playsinline controls></video>
   <img class="anim-print" src="quad_flight_order4_still.png" width="800" height="576" alt="">
+  <figcaption>The quadrotor flies through a crowded scene.</figcaption>
 </figure>
+
+My last benchmark problem was by far the hardest.
+Here, we plan for a drone system, flying it through a crowded room and a narrow window.
+The hard part here is the derivative order: if the planner can control only the individual rotor thrusts of the quadrotor, it's a system of order $r=4$ with 4 dimensions.
+In other words, the flat planning space is 16-dimensional, and finding a motion between two configurations requires solving an 8-th order polynomial.
+
+In fact, even for the flat motion planner, this problem was a struggle.
+I had to do a fair amount of parameter tuning to get anything to solve it at all in a 5 second timeout.
+The best trick that I found was to reduce the sample space; instead of sampling every possible velocity, acceleration, and jerk, we limit ourselves to only derivative values near zero.
+This means that the planner doesn't waste time on trajectories that have no hope of being safe, at the cost of not fully exploring the space.
+For fairness, I used the limited sampler for all my planners, not just the differentially flat ones.
+
+### Down to business
+
+<figure class="night-invert">
+
+![CDFs of planning solve rate over time.](bench_headline.svg)
+
+<figcaption>CDFs of planner solve rates over time. Planners using differential flatness are in blue, while older kinodynamic planners are in orange.</figcaption>
+</figure>
+
+After benchmarking a whole load of planners on a bunch of different random seeds, I got the distribution of solution times seen in the figure above.
+On the easiest maze problem, planning times with RRT-connect using differential flatness are comfortably sub-millisecond, beating out the kinodynamic planners by about 100x.
+
+When planning for the quadrotor system, only one kinodynamic planner managed to solve the problems at all, with planning times still a hundred times slower than with differentially flat planning.
+
+## Goal configuration
+
+To summarize, differential flatness is an unusually power math trick for controlling dynamical systems.
+Using flatness, you can convert an intractable planning problem governed by (nearly) arbitrary differential equations into a manageable system with closed-form motions.
+Using those motions, you can use your favorite classical planning algorithm, albeit with a few modifications, to solve just about any planning problem in record time.
+
+I've focused on my own contributions in performance engineering and generalizing to higher-order systems, but the overwhelming majority of the credit for this project is owed to Thai, who came up with the idea and built most of the planning system.
+All I did was port the system that he wrote into OMPL, then relentlessly optimize until I had a super fast planner.
+Beyond just Thai, many thanks are also owed to our collaborators [Wil](https://wbthomason.com/) and [Zak](https://zkingston.com/), and to our advisor [Lydia](https://profiles.rice.edu/faculty/lydia-e-kavraki).
+These projects are big and take an enormous team effort to succeed!

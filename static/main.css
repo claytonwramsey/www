@@ -366,6 +366,12 @@ main > figure:last-child > figcaption::after {
   .end-graphic {
     fill: #eee;
   }
+
+  /* endmark */
+  main > p:last-child::after,
+  main > figure:last-child > figcaption::after {
+    background: #eee;
+  }
 }
 
 /* Animations */
