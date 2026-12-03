@@ -13,7 +13,7 @@ At least I don't let them hurt me any more.
 Recently, our lab published a new project headed by [Dr. Thai Duong](https://thaipduong.github.io/), with whom I had the pleasure of collaborating.
 The goal of the project was simple: can we plan for dynamical systems in millisecond-scale times?
 
-If you prefer to read the paper, you can check it out on the [arXiv](<[TODO](https://arxiv.org/abs/2603.16059)>) or read the documentation in the project's [OMPL port](https://github.com/ompl/ompl/pull/1472).
+If you prefer to read the paper, you can check it out on the [arXiv](https://arxiv.org/abs/2603.16059) or read the documentation in the project's [OMPL port](https://github.com/ompl/ompl/pull/1472).
 Otherwise, let's dive right in.
 
 ## Motion planning like it's 1999
@@ -207,7 +207,7 @@ Since other steps, such as the linear algebra for finding the coefficient vector
 ### Motions at a glance
 
 That was a lot of math, so let's summarize.
-Suppose we're planning for a system of order $r$, and we've been given two jets $cal(y)_0$ and $cal(y)_1$.
+Suppose we're planning for a system of order $r$, and we've been given two states $cal(y)_0$ and $cal(y)_1$.
 We now only need to do a few steps to find a good motion between them.
 
 1. Solve for $T^star$, the duration of the motion, by solving a degree-$2r$ polynomial.
@@ -386,6 +386,9 @@ I went with a pretty simple problem setup: we trap the robot in a cage of sphere
 There are other, better benchmarks out in the wild, but for a blog post, this is more than enough.
 Modern geometric planners do a pretty good job on this problem, and can solve it in a few milliseconds, but older planning implementations and kinodynamic planners will still struggle to solve it.
 
+When trying to put together my benchmarks, I found that kinodynamic planners couldn't come close to solving when the goal region was tight.
+In order for any planners to solve at all, I had to expand the goal region enormously, marking the problem as solved if a kinodynamic planner got within 0.5 radians of the goal state on any joint.
+
 ### Droning on and on
 
 <figure>
@@ -401,10 +404,10 @@ The hard part here is the derivative order: if the planner can control only the 
 In other words, the flat planning space is 16-dimensional, and finding a motion between two configurations requires solving a degree-8 polynomial.
 
 In fact, even for the flat motion planner, this problem was a struggle.
-I had to do a fair amount of parameter tuning to get anything to solve it at all in a 5 second timeout.
+I had to do a fair amount of parameter tuning to get anything to solve it at all in a 60 second timeout.
 The best trick that I found was to reduce the sample space; instead of sampling every possible velocity, acceleration, and jerk, we limit ourselves to only derivative values near zero.
 This means that the planner doesn't waste time on trajectories that have no hope of being safe, at the cost of not fully exploring the space.
-For fairness, I used the limited sampler for all my planners, not just the differentially flat ones.
+For fairness, each planner used whichever tuned sampler was fastest for its own problems.
 
 ### Down to business
 
@@ -417,7 +420,7 @@ For fairness, I used the limited sampler for all my planners, not just the diffe
 
 After benchmarking a whole load of planners on a bunch of different random seeds, I got the distribution of solution times seen in the figure above.
 On the easiest maze problem, planning times with RRT-Connect using differential flatness are comfortably sub-millisecond, beating out the kinodynamic planners by about 150x.
-
+In the Panda, despite my extremely-relaxed goal region, only KPIECE managed to solve the problem, and with a median planning time of 27 seconds compared to flat RRT-Connect's cool 6 milliseconds.
 When planning for the quadrotor system, only one kinodynamic planner managed to solve the problems at all, with planning times still about 250 times slower than with differentially flat planning.
 
 ## Goal configuration
