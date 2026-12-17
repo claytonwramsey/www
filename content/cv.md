@@ -115,6 +115,7 @@ W. Guo, T. Tyrovouzis, E. Flores, **C. W. Ramsey**, Z. K. Kingston, I. A. Şucan
 ## Invited talks
 
 {% <list> %}
+{% <dated date="Dec 16 2026"> %}<cite class="cv-talk">Planning at the speed of perception</cite>, NASA Johnson Space Center{% </dated> %}
 {% <dated date="Aug 5 2026"> %}<cite class="cv-talk">Now you're planning with coroutines</cite>, NASA Johnson Space Center{% </dated> %}
 {% <dated date="Jun 2 2026"> %}<cite class="cv-talk">The Open Motion Planning Library (OMPL 2.0)</cite>, IEEE ICRA{% </dated> %}
 {% <dated date="Aug 7 2025"> %}<cite class="cv-talk">Running it back with robots</cite>, NASA Johnson Space Center{% </dated> %}
